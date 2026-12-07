@@ -1,0 +1,52 @@
+# PKGBUILD template for Roidery. Not built in place: `packaging/aur/package.sh` copies it to
+# $DIST/aur/, substitutes @VERSION@ and @SHA256@, generates .SRCINFO and (with --build) runs
+# makepkg there. `source` refers to the tarball next to it, written by the same script.
+pkgname=roidery
+# @PKGVER@ is substituted once, in the header; @VERSION@ is left for the sed in package(), which
+# re-reads it from $pkgver at package time.
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc="Embroidery digitizer: turn artwork into machine embroidery designs"
+arch=('x86_64' 'aarch64')
+license=('MIT' 'Apache')
+depends=(
+  'glibc'
+  'wayland'
+  'libx11'
+  'libxkbcommon'
+  'libxcursor'
+  'vulkan-icd-loader' # wgpu opens the loader at runtime; a driver such as vulkan-radeon is needed
+)
+makedepends=('cargo')
+source=("$pkgname-$pkgver.tar.gz")
+sha256sums=('@SHA256@')
+
+build() {
+  cd "$pkgname-$pkgver"
+  export VECTORCRAFT_BUILD_SHA="@SHA@"
+  cargo build --release --locked -p vectorcraft -p vectorcraft-cli
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  # Cargo builds vectorcraft and vectorcraft-cli (the upstream crate names); they ship as roidery
+  # and roidery-cli, the same names packaging/linux/package.sh installs.
+  install -Dm755 target/release/vectorcraft "$pkgdir/usr/bin/roidery"
+  install -Dm755 target/release/vectorcraft-cli "$pkgdir/usr/bin/roidery-cli"
+  install -Dm644 packaging/linux/app.roidery.Roidery.desktop \
+    "$pkgdir/usr/share/applications/app.roidery.Roidery.desktop"
+  install -Dm644 packaging/linux/app.roidery.Roidery.mime.xml \
+    "$pkgdir/usr/share/mime/packages/app.roidery.Roidery.xml"
+
+  install -d "$pkgdir/usr/share/metainfo"
+  sed -e "s/@VERSION@/$pkgver/g" -e "s/@DATE@/@BUILD_DATE@/g" \
+    packaging/linux/app.roidery.Roidery.metainfo.xml.in \
+    > "$pkgdir/usr/share/metainfo/app.roidery.Roidery.metainfo.xml"
+
+  install -d "$pkgdir/usr/share/icons"
+  cp -R assets/roidery-icon/hicolor "$pkgdir/usr/share/icons/"
+  install -d "$pkgdir/usr/share/licenses/$pkgname"
+  for f in LICENSE-MIT LICENSE-APACHE NOTICE; do
+    install -m644 "$f" "$pkgdir/usr/share/licenses/$pkgname/$f"
+  done
+}
